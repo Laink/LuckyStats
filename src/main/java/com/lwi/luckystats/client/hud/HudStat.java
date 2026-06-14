@@ -1,0 +1,119 @@
+package com.lwi.luckystats.client.hud;
+
+import com.lwi.luckystats.util.PlayerStatsAccess;
+import com.lwi.luckystats.util.StatsCollector;
+import net.minecraft.nbt.CompoundTag;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Predicate;
+
+/**
+ * All HUD-pinnable Lucky Stats: the built-ins below plus anything contributed through
+ * {@link com.lwi.luckystats.api.LuckyStatsClientApi#registerHudStat}. Each entry carries a
+ * stable id (keys the JSON layout config), a user-facing label, a formatter that turns the
+ * latest server payload into the rendered line (null = hide right now), and an optional
+ * predicate hiding it from the HUD editor list (e.g. tool stats before first use).
+ *
+ * <p>An open registry rather than an enum so other mods can add entries; registration order is
+ * display order. Register during client setup -- the layout config loads lazily on first use,
+ * after every mod has registered.
+ */
+public final class HudStat {
+    private static final Map<String, HudStat> REGISTRY = new LinkedHashMap<>();
+
+    public final String id;
+    public final String label;
+    public final Function<CompoundTag, String> formatter;
+    @Nullable public final Predicate<CompoundTag> hiddenInList;
+
+    private HudStat(String id, String label, Function<CompoundTag, String> formatter,
+                    @Nullable Predicate<CompoundTag> hiddenInList) {
+        this.id = id;
+        this.label = label;
+        this.formatter = formatter;
+        this.hiddenInList = hiddenInList;
+    }
+
+    public static synchronized HudStat register(String id, String label,
+                                                Function<CompoundTag, String> formatter,
+                                                @Nullable Predicate<CompoundTag> hiddenInList) {
+        HudStat stat = new HudStat(id, label, formatter, hiddenInList);
+        REGISTRY.put(id, stat);
+        return stat;
+    }
+
+    /** All registered stats, in registration order. (Array for drop-in enum compatibility.) */
+    public static HudStat[] values() {
+        return REGISTRY.values().toArray(new HudStat[0]);
+    }
+
+    @Nullable
+    public static HudStat byId(String id) {
+        return REGISTRY.get(id);
+    }
+
+    /** True when the HUD editor should hide this entry right now (its feature was never used). */
+    public boolean isHiddenInList(@Nullable CompoundTag data) {
+        return hiddenInList != null && hiddenInList.test(data != null ? data : new CompoundTag());
+    }
+
+    // ---- Built-ins ----
+    static {
+        register("day", "Day", data -> "Day: " + data.getLong(StatsCollector.D_DAY), null);
+        register("stage", "Stage", data -> "Stage: " + capitalize(data.getString(StatsCollector.D_STAGE)), null);
+        register("playtime", "Playtime", data -> "Playtime: " + formatPlaytime(data.getLong(PlayerStatsAccess.K_PLAYTIME_TICKS)), null);
+        register("invasions", "Invasions", data -> "Invasions: " + data.getInt(PlayerStatsAccess.K_INVASIONS), null);
+        register("mob_kills", "Mob kills", data -> "Mob kills: " + data.getInt(StatsCollector.D_MOB_KILLS), null);
+        register("total_broken", "Total broken", data -> "Lucky blocks: " + sumChildInts(data.getCompound(PlayerStatsAccess.K_LUCKY_BLOCKS_BROKEN)), null);
+        register("avg_luck", "Average Luck % (last 10)", data -> {
+            double pct = PlayerStatsAccess.recentLuckPercent(data);
+            return "Avg Luck %: " + (pct >= 0 ? String.format("%.1f%%", pct) : "-");
+        }, null);
+        register("avg_luck_all", "Average Luck % (all time)", data -> {
+            double pct = PlayerStatsAccess.allTimeLuckPercent(data);
+            return "Avg Luck % (all): " + (pct >= 0 ? String.format("%.1f%%", pct) : "-");
+        }, null);
+        register("blessed", "Legendary drops +", data -> "Legendary drops: " + data.getInt(PlayerStatsAccess.K_BLESSED_BREAKS), null);
+        register("cursed", "Cursed drops -", data -> "Cursed drops: " + data.getInt(PlayerStatsAccess.K_CURSED_BREAKS), null);
+    }
+
+    // ---- Formatting helpers (public: contributors' lambdas may reuse them) ----
+
+    public static String capitalize(String s) {
+        if (s == null || s.isEmpty()) return "?";
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    public static String formatPlaytime(long ticks) {
+        long sec = ticks / 20;
+        long h = sec / 3600;
+        long m = (sec % 3600) / 60;
+        return h > 0 ? (h + "h " + m + "m") : (m + "m " + (sec % 60) + "s");
+    }
+
+    public static String signed(long v) {
+        return v > 0 ? "+" + v : String.valueOf(v);
+    }
+
+    public static String signed1f(double v) {
+        return v > 0 ? String.format("+%.1f", v) : String.format("%.1f", v);
+    }
+
+    public static int sumChildInts(CompoundTag tag) {
+        int total = 0;
+        for (String k : tag.getAllKeys()) {
+            total += tag.getInt(k);
+        }
+        return total;
+    }
+
+    /** Snapshot list used by UI code that prefers a List. */
+    public static List<HudStat> all() {
+        return new ArrayList<>(REGISTRY.values());
+    }
+}

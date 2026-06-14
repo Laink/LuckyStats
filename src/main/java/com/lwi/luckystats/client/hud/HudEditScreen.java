@@ -1,0 +1,517 @@
+package com.lwi.luckystats.client.hud;
+
+import com.lwi.luckystats.client.ClientStatsCache;
+import com.lwi.luckystats.net.NetworkHandler;
+import com.lwi.luckystats.net.RequestStatsPacket;
+import com.lwi.luckystats.util.PlayerStatsAccess;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * "Edit HUD" overlay. The side panel itself is draggable so it never permanently
+ * covers a stat. Each row toggles pin/unpin (left checkbox area), cycles anchor
+ * (right anchor label), or selects the stat (middle). Selected stat shows extra
+ * options (colour, scale, shadow, background, reset). Click and drag any pinned
+ * stat on the world side to reposition.
+ */
+public class HudEditScreen extends Screen {
+    private static final int PANEL_W = 280;
+    private static final int LIST_TOP = 24;
+    private static final int ROW_H = 14;
+    private static final int CHECK_X = 6;
+    private static final int LABEL_X = 26;
+    private static final int ANCHOR_X = 190;
+    private static final int LIST_ROWS = HudStat.values().length;
+    private static final int LIST_BOT = LIST_TOP + LIST_ROWS * ROW_H;
+
+    /** Stats shown in the panel right now; entries may hide themselves (e.g. tool stats until first use). */
+    private List<HudStat> visibleStats() {
+        CompoundTag data = ClientStatsCache.get();
+        List<HudStat> list = new ArrayList<>(HudStat.values().length);
+        for (HudStat s : HudStat.values()) {
+            if (s.isHiddenInList(data)) {
+                continue;
+            }
+            list.add(s);
+        }
+        return list;
+    }
+
+    /** Bottom Y of the stat list given the current filter -- used to position the options block. */
+    private int dynamicListBot() {
+        return LIST_TOP + visibleStats().size() * ROW_H;
+    }
+    private static final int OPT_LABEL_X = 6;
+    private static final int OPT_VALUE_X = 90;
+    private static final int PANEL_HEADER_H = 18;
+    private static final int PANEL_H = LIST_BOT + 14 + 7 * ROW_H + 20;
+    private static final int GRID_SIZE = 10;
+
+    private static final int[] PRESET_COLORS = {
+            0xFFFFFFFF, 0xFFFFD93D, 0xFFFF5555, 0xFF55FF55,
+            0xFF55FFFF, 0xFFFF55FF, 0xFFFF9933, 0xFFAAAAAA
+    };
+    private static final float[] PRESET_SCALES = {0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
+
+    // Panel position (live-draggable; not persisted). Centred on the first init() call.
+    private int panelX = 0;
+    private int panelY = 0;
+    private boolean panelPositioned = false;
+    private boolean draggingPanel = false;
+    private int panelDragMouseStartX;
+    private int panelDragMouseStartY;
+    private int panelDragStartX;
+    private int panelDragStartY;
+
+    @Nullable private HudStat selected;
+    private boolean draggingStat;
+    private int dragOriginMouseX;
+    private int dragOriginMouseY;
+    private int dragOriginalOffsetX;
+    private int dragOriginalOffsetY;
+
+    public HudEditScreen() {
+        super(Component.translatable("gui.luckystats.hud.title"));
+    }
+
+    @Override
+    protected void init() {
+        NetworkHandler.CHANNEL.sendToServer(new RequestStatsPacket());
+        addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
+                .bounds(this.width / 2 - 50, this.height - 26, 100, 20)
+                .build());
+        addRenderableWidget(Button.builder(Component.literal("Reset All"), b -> resetAll())
+                .bounds(this.width / 2 + 60, this.height - 26, 100, 20)
+                .build());
+        if (!panelPositioned) {
+            panelX = (this.width - PANEL_W) / 2;
+            panelY = Math.max(0, (this.height - PANEL_H) / 2);
+            panelPositioned = true;
+        }
+    }
+
+    /** Wipe every stat config back to defaults and re-enable the global HUD. */
+    private void resetAll() {
+        for (HudStat s : HudStat.values()) {
+            HudStatConfig c = HudConfig.get().of(s);
+            c.enabled = false;
+            c.anchor = Anchor.TOP_LEFT;
+            c.offsetX = 0;
+            c.offsetY = 0;
+            c.color = 0xFFFFFFFF;
+            c.scale = 1.0f;
+            c.shadow = true;
+            c.background = 0;
+        }
+        HudConfig.get().globalEnabled = true;
+        selected = null;
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTicks) {
+        // Right side: dim the play area.
+        g.fill(0, 0, this.width, this.height, 0x33000000);
+
+        // Snap grid: subtle dotted look, brighter every 5th line for orientation.
+        for (int x = 0; x < this.width; x += GRID_SIZE) {
+            int color = (x % (5 * GRID_SIZE) == 0) ? 0x33FFFFFF : 0x18FFFFFF;
+            g.fill(x, 0, x + 1, this.height, color);
+        }
+        for (int y = 0; y < this.height; y += GRID_SIZE) {
+            int color = (y % (5 * GRID_SIZE) == 0) ? 0x33FFFFFF : 0x18FFFFFF;
+            g.fill(0, y, this.width, y + 1, color);
+        }
+
+        // Anchor markers (9 crosses) on the world side, regardless of panel position.
+        for (Anchor a : Anchor.values()) {
+            int ax = a.resolveX(this.width, 0);
+            int ay = a.resolveY(this.height, 0);
+            g.fill(ax - 4, ay, ax + 5, ay + 1, 0x90FFD93D);
+            g.fill(ax, ay - 4, ax + 1, ay + 5, 0x90FFD93D);
+        }
+
+        // Live HUD preview on the right side -- under the panel so the panel can dim it.
+        HudOverlay.render(g, this.width, this.height, true);
+
+        // Outline + drag coords for the selected pinned stat.
+        if (selected != null && HudConfig.get().of(selected).enabled) {
+            int[] bb = HudOverlay.bounds(selected, this.width, this.height);
+            if (bb != null) {
+                g.renderOutline(bb[0] - 2, bb[1] - 2, bb[2] + 4, bb[3] + 4, 0xFFFFD93D);
+            }
+        }
+        if (draggingStat && selected != null) {
+            HudStatConfig cfg = HudConfig.get().of(selected);
+            String coords = "(" + cfg.offsetX + ", " + cfg.offsetY + ")";
+            g.drawString(this.font, coords, mouseX + 10, mouseY + 10, 0xFFFFD93D, true);
+        }
+
+        // ---- Draggable panel ----
+        int px = panelX;
+        int py = panelY;
+        // Panel background.
+        g.fill(px, py, px + PANEL_W, py + PANEL_H, 0xEE0F0F0F);
+        // Header bar (drag handle).
+        g.fill(px, py, px + PANEL_W, py + PANEL_HEADER_H, 0xFF252525);
+        g.drawString(this.font, "≡  " + this.title.getString(), px + 8, py + 6, 0xFFFFD93D, true);
+        // Global HUD on/off badge (top-right of header).
+        boolean ge = HudConfig.get().globalEnabled;
+        String globalLabel = ge ? "[HUD: ON]" : "[HUD: OFF]";
+        g.drawString(this.font, globalLabel, px + PANEL_W - 60, py + 6, ge ? 0xFF80FF80 : 0xFFFF8080, true);
+
+        // ---- Stat list ----
+        List<HudStat> visible = visibleStats();
+        int y = py + LIST_TOP;
+        for (HudStat stat : visible) {
+            HudStatConfig cfg = HudConfig.get().of(stat);
+            boolean isSel = stat == selected;
+            if (isSel) g.fill(px, y - 1, px + PANEL_W, y + ROW_H - 1, 0x33FFD93D);
+            g.drawString(this.font, cfg.enabled ? "[x]" : "[ ]", px + CHECK_X, y + 3, 0xFFCCCCCC, false);
+            g.drawString(this.font, stat.label, px + LABEL_X, y + 3, isSel ? 0xFFFFD93D : 0xFFFFFFFF, false);
+            if (cfg.enabled) {
+                g.drawString(this.font, cfg.anchor.label(), px + ANCHOR_X, y + 3, 0xFF80B0FF, false);
+            }
+            y += ROW_H;
+        }
+
+        // ---- Options block ----
+        if (selected != null) {
+            int oy = py + dynamicListBot() + 8;
+            g.fill(px, oy - 4, px + PANEL_W, oy - 3, 0xFF333333);
+            HudStatConfig cfg = HudConfig.get().of(selected);
+            g.drawString(this.font, "Options: " + selected.label, px + OPT_LABEL_X, oy, 0xFFFFD93D, false);
+            oy += 14;
+            if (cfg.enabled) {
+                drawOptionLine(g, px, oy, "Anchor", cfg.anchor.label());            oy += ROW_H;
+                drawOptionLine(g, px, oy, "Color", colorName(cfg.color), cfg.color); oy += ROW_H;
+                drawOptionLine(g, px, oy, "Scale", Math.round(cfg.scale * 100) + "%"); oy += ROW_H;
+                drawOptionLine(g, px, oy, "Shadow", cfg.shadow ? "[x]" : "[ ]");    oy += ROW_H;
+                drawOptionLine(g, px, oy, "Background", bgName(cfg.background));    oy += ROW_H;
+                drawOptionLine(g, px, oy, "Reset", "click");
+            } else {
+                g.drawString(this.font, "(not pinned)", px + OPT_LABEL_X, oy, 0xFF888888, false);
+            }
+        }
+
+        // Hint at the bottom of the screen.
+        String hint = "Drag stat to move it • snaps to grid • Shift = pixel-perfect";
+        if (!ge) hint = "[HUD globally OFF — toggle the badge above]";
+        g.drawString(this.font, hint, 6, this.height - 10, 0xFFAAAAAA, true);
+
+        super.render(g, mouseX, mouseY, partialTicks);
+    }
+
+    private void drawOptionLine(GuiGraphics g, int px, int y, String label, String value) {
+        drawOptionLine(g, px, y, label, value, 0xFFFFFFFF);
+    }
+
+    private void drawOptionLine(GuiGraphics g, int px, int y, String label, String value, int valueColor) {
+        g.drawString(this.font, label + ":", px + OPT_LABEL_X, y, 0xFFAAAAAA, false);
+        g.drawString(this.font, "[" + value + "]", px + OPT_VALUE_X, y, valueColor, false);
+    }
+
+    private boolean pointInPanel(double mx, double my) {
+        return mx >= panelX && mx < panelX + PANEL_W && my >= panelY && my < panelY + PANEL_H;
+    }
+
+    private boolean pointInHeader(double mx, double my) {
+        return mx >= panelX && mx < panelX + PANEL_W && my >= panelY && my < panelY + PANEL_HEADER_H;
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+
+        // ---- Drag the panel itself (header bar) ----
+        if (pointInHeader(mouseX, mouseY)) {
+            // Global toggle (top-right of header).
+            int badgeX = panelX + PANEL_W - 60;
+            if (mouseX >= badgeX) {
+                HudConfig.get().globalEnabled = !HudConfig.get().globalEnabled;
+                return true;
+            }
+            draggingPanel = true;
+            panelDragMouseStartX = (int) mouseX;
+            panelDragMouseStartY = (int) mouseY;
+            panelDragStartX = panelX;
+            panelDragStartY = panelY;
+            return true;
+        }
+
+        // ---- Panel interior clicks ----
+        if (pointInPanel(mouseX, mouseY)) {
+            int localX = (int) mouseX - panelX;
+            int localY = (int) mouseY - panelY;
+            List<HudStat> visible = visibleStats();
+            int listBot = LIST_TOP + visible.size() * ROW_H;
+            // Stat list rows.
+            if (localY >= LIST_TOP && localY < listBot) {
+                int rowIndex = (localY - LIST_TOP) / ROW_H;
+                if (rowIndex < 0 || rowIndex >= visible.size()) return false;
+                HudStat stat = visible.get(rowIndex);
+                HudStatConfig cfg = HudConfig.get().of(stat);
+                if (localX < LABEL_X) {
+                    if (!cfg.enabled) enableWithAutoPosition(stat);
+                    else cfg.enabled = false;
+                } else if (cfg.enabled && localX >= ANCHOR_X) {
+                    cycleAnchorToDefaultOffset(stat);
+                } else {
+                    selected = stat;
+                }
+                return true;
+            }
+            // Per-stat option rows.
+            if (selected != null) {
+                HudStatConfig cfg = HudConfig.get().of(selected);
+                if (cfg.enabled) {
+                    int oy0 = listBot + 8 + 14;
+                    int row = (localY - oy0) / ROW_H;
+                    if (row == 0) cycleAnchorToDefaultOffset(selected);
+                    else if (row == 1) cycleColor(cfg);
+                    else if (row == 2) cycleScale(cfg);
+                    else if (row == 3) cfg.shadow = !cfg.shadow;
+                    else if (row == 4) cfg.background = (cfg.background + 1) % 3;
+                    else if (row == 5) resetSelected();
+                    if (row >= 0 && row <= 5) return true;
+                }
+            }
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
+
+        // ---- World side: try to grab a pinned stat for dragging ----
+        HudStat hit = findStatAt((int) mouseX, (int) mouseY);
+        if (hit != null) {
+            selected = hit;
+            HudStatConfig cfg = HudConfig.get().of(hit);
+            draggingStat = true;
+            dragOriginMouseX = (int) mouseX;
+            dragOriginMouseY = (int) mouseY;
+            dragOriginalOffsetX = cfg.offsetX;
+            dragOriginalOffsetY = cfg.offsetY;
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
+        if (draggingPanel) {
+            panelX = panelDragStartX + ((int) mouseX - panelDragMouseStartX);
+            panelY = panelDragStartY + ((int) mouseY - panelDragMouseStartY);
+            // Keep panel mostly on screen.
+            panelX = Math.max(-PANEL_W + 40, Math.min(this.width - 40, panelX));
+            panelY = Math.max(0, Math.min(this.height - PANEL_HEADER_H, panelY));
+            return true;
+        }
+        if (draggingStat && selected != null) {
+            HudStatConfig cfg = HudConfig.get().of(selected);
+            int wantedX = dragOriginalOffsetX + ((int) mouseX - dragOriginMouseX);
+            int wantedY = dragOriginalOffsetY + ((int) mouseY - dragOriginMouseY);
+            // Default: snap the resulting SCREEN position to the GRID_SIZE grid. Hold Shift
+            // to disable snap for pixel-perfect placement.
+            if (!hasShiftDown()) {
+                int anchorX = cfg.anchor.resolveX(this.width, 0);
+                int anchorY = cfg.anchor.resolveY(this.height, 0);
+                int snappedSx = Math.round((anchorX + wantedX) / (float) GRID_SIZE) * GRID_SIZE;
+                int snappedSy = Math.round((anchorY + wantedY) / (float) GRID_SIZE) * GRID_SIZE;
+                wantedX = snappedSx - anchorX;
+                wantedY = snappedSy - anchorY;
+            }
+            int curX = cfg.offsetX;
+            int curY = cfg.offsetY;
+            // Try full diagonal move first; fall back to single-axis moves so the user can
+            // slide along the edge of an obstacle instead of getting stuck completely.
+            cfg.offsetX = wantedX; cfg.offsetY = wantedY;
+            if (overlapsAnotherStat()) {
+                cfg.offsetX = wantedX; cfg.offsetY = curY;
+                if (overlapsAnotherStat()) {
+                    cfg.offsetX = curX; cfg.offsetY = wantedY;
+                    if (overlapsAnotherStat()) {
+                        cfg.offsetX = curX; cfg.offsetY = curY;
+                    }
+                }
+            }
+            clampToScreen(cfg);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dx, dy);
+    }
+
+    /** True if the currently-selected stat's bounding box overlaps any OTHER enabled stat. */
+    private boolean overlapsAnotherStat() {
+        if (selected == null) return false;
+        int[] sb = HudOverlay.bounds(selected, this.width, this.height);
+        if (sb == null) return false;
+        for (HudStat other : HudStat.values()) {
+            if (other == selected) continue;
+            HudStatConfig oc = HudConfig.get().of(other);
+            if (!oc.enabled) continue;
+            int[] ob = HudOverlay.bounds(other, this.width, this.height);
+            if (ob == null) continue;
+            if (sb[0] < ob[0] + ob[2] && ob[0] < sb[0] + sb[2]
+                    && sb[1] < ob[1] + ob[3] && ob[1] < sb[1] + sb[3]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (draggingStat && selected != null) {
+            HudStatConfig cfg = HudConfig.get().of(selected);
+            // Snap-to-anchor when close to it, then re-clamp so the snap can't push the
+            // outline off-screen (which used to happen at left/top edges).
+            if (Math.abs(cfg.offsetX) < 8) cfg.offsetX = 0;
+            if (Math.abs(cfg.offsetY) < 8) cfg.offsetY = 0;
+            clampToScreen(cfg);
+        }
+        draggingStat = false;
+        draggingPanel = false;
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    /** Keep the WHOLE text (plus a 2 px buffer for the selection outline) inside the screen. */
+    private void clampToScreen(HudStatConfig cfg) {
+        if (selected == null) return;
+        int[] bb = HudOverlay.bounds(selected, this.width, this.height);
+        if (bb == null) return;
+        int sw = bb[2], sh = bb[3];
+        int anchorX = cfg.anchor.resolveX(this.width, 0);
+        int anchorY = cfg.anchor.resolveY(this.height, 0);
+        int minSx = 2;
+        int maxSx = this.width - sw - 2;
+        int minSy = 2;
+        int maxSy = this.height - sh - 2;
+        // If the text itself is wider than the screen (very large scale), prefer top-left bound.
+        if (maxSx < minSx) maxSx = minSx;
+        if (maxSy < minSy) maxSy = minSy;
+        int clampedSx = Math.max(minSx, Math.min(maxSx, bb[0]));
+        int clampedSy = Math.max(minSy, Math.min(maxSy, bb[1]));
+        cfg.offsetX = clampedSx - anchorX;
+        cfg.offsetY = clampedSy - anchorY;
+    }
+
+    @Nullable
+    private HudStat findStatAt(int x, int y) {
+        for (HudStat stat : HudStat.values()) {
+            int[] bb = HudOverlay.bounds(stat, this.width, this.height);
+            if (bb == null) continue;
+            if (x >= bb[0] && x <= bb[0] + bb[2] && y >= bb[1] && y <= bb[1] + bb[3]) {
+                return stat;
+            }
+        }
+        return null;
+    }
+
+    /** Place a freshly-pinned stat in the first vertically-free slot at TOP_LEFT, aligned to grid. */
+    private void enableWithAutoPosition(HudStat stat) {
+        HudStatConfig cfg = HudConfig.get().of(stat);
+        cfg.enabled = true;
+        cfg.anchor = Anchor.TOP_LEFT;
+        cfg.offsetX = GRID_SIZE;
+        selected = stat; // overlapsAnotherStat() uses `selected` for its bounding box
+        // Step = smallest multiple of GRID_SIZE that fits a row of text at this scale.
+        int rawStep = (int) Math.ceil(this.font.lineHeight * cfg.scale);
+        int step = ((rawStep + GRID_SIZE - 1) / GRID_SIZE) * GRID_SIZE;
+        int y = GRID_SIZE;
+        for (int i = 0; i < 50; i++) {
+            cfg.offsetY = y;
+            if (!overlapsAnotherStat()) break;
+            y += step;
+        }
+        clampToScreen(cfg);
+    }
+
+    /** Compute a sensible default offset so the text is on-screen near the anchor corner. */
+    private void setDefaultOffsetForAnchor(HudStat stat, HudStatConfig cfg) {
+        CompoundTag data = ClientStatsCache.get();
+        String text;
+        try {
+            text = data != null ? stat.formatter.apply(data) : stat.label + ": -";
+        } catch (Throwable t) {
+            text = stat.label;
+        }
+        int tw = (int) Math.ceil(this.font.width(text) * cfg.scale);
+        int th = (int) Math.ceil(this.font.lineHeight * cfg.scale);
+        Anchor a = cfg.anchor;
+        if (a.xFrac < 0.4) cfg.offsetX = 5;
+        else if (a.xFrac > 0.6) cfg.offsetX = -tw - 5;
+        else cfg.offsetX = -tw / 2;
+        if (a.yFrac < 0.4) cfg.offsetY = 5;
+        else if (a.yFrac > 0.6) cfg.offsetY = -th - 5;
+        else cfg.offsetY = -th / 2;
+    }
+
+    /** Cycling anchor TELEPORTS the stat to its new anchor's default offset (intuitive). */
+    private void cycleAnchorToDefaultOffset(HudStat stat) {
+        HudStatConfig cfg = HudConfig.get().of(stat);
+        cfg.anchor = cfg.anchor.next();
+        setDefaultOffsetForAnchor(stat, cfg);
+    }
+
+    private void cycleColor(HudStatConfig cfg) {
+        int idx = 0;
+        for (int i = 0; i < PRESET_COLORS.length; i++) {
+            if (PRESET_COLORS[i] == cfg.color) { idx = i; break; }
+        }
+        cfg.color = PRESET_COLORS[(idx + 1) % PRESET_COLORS.length];
+    }
+
+    private void cycleScale(HudStatConfig cfg) {
+        int idx = 1;
+        for (int i = 0; i < PRESET_SCALES.length; i++) {
+            if (Math.abs(PRESET_SCALES[i] - cfg.scale) < 0.01f) { idx = i; break; }
+        }
+        cfg.scale = PRESET_SCALES[(idx + 1) % PRESET_SCALES.length];
+    }
+
+    private void resetSelected() {
+        if (selected == null) return;
+        HudStatConfig cfg = HudConfig.get().of(selected);
+        cfg.anchor = Anchor.TOP_LEFT;
+        cfg.offsetX = 5;
+        cfg.offsetY = 5;
+        cfg.color = 0xFFFFFFFF;
+        cfg.scale = 1.0f;
+        cfg.shadow = true;
+        cfg.background = 0;
+    }
+
+    private static String colorName(int c) {
+        return switch (c) {
+            case 0xFFFFFFFF -> "White";
+            case 0xFFFFD93D -> "Gold";
+            case 0xFFFF5555 -> "Red";
+            case 0xFF55FF55 -> "Green";
+            case 0xFF55FFFF -> "Cyan";
+            case 0xFFFF55FF -> "Pink";
+            case 0xFFFF9933 -> "Orange";
+            case 0xFFAAAAAA -> "Gray";
+            default -> "Custom";
+        };
+    }
+
+    private static String bgName(int b) {
+        return switch (b) { case 1 -> "Box"; case 2 -> "Outline"; default -> "None"; };
+    }
+
+    @Override
+    public void onClose() {
+        HudConfig.get().save();
+        super.onClose();
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+}

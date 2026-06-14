@@ -1,0 +1,11 @@
+{
+  "required": false,
+  "minVersion": "0.8.5",
+  "package": "com.lwi.luckystats.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "InvasionManagerMixin"
+  ],
+  "client": [],
+  "server": []
+}

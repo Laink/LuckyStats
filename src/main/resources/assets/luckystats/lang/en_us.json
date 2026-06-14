@@ -1,0 +1,10 @@
+{
+  "gui.luckystats.stats.title": "Lucky Stats",
+  "gui.luckystats.stats.button": "Lucky Stats",
+  "gui.luckystats.stats.loading": "Loading…",
+  "gui.luckystats.hud.title": "HUD Layout",
+  "gui.luckystats.hud.button": "Edit HUD",
+  "key.categories.luckystats": "Lucky Stats",
+  "key.luckystats.open_stats": "Open Lucky Stats",
+  "key.luckystats.open_hud_edit": "Edit HUD Layout"
+}
