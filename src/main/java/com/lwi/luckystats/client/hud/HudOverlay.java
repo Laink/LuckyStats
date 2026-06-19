@@ -49,6 +49,13 @@ public class HudOverlay {
             if (text == null) continue; // stat hides itself (e.g. wand stats while never used)
             int x = c.anchor.resolveX(screenWidth, c.offsetX);
             int y = c.anchor.resolveY(screenHeight, c.offsetY);
+            // When the F3 debug overlay is open, push TOP-anchored stats down below the F3 text columns
+            // so they don't overlap it (left column ~12 lines, right ~14; the centre stays clear).
+            if (!forceShowEmpty && c.anchor.yFrac == 0.0 && c.anchor.xFrac != 0.5
+                    && Minecraft.getInstance().options.renderDebug) {
+                int f3Lines = c.anchor.xFrac > 0.5 ? 14 : 12;
+                y += f3Lines * font.lineHeight + 2;
+            }
             int w = (int) Math.ceil(font.width(text) * c.scale);
             int h = (int) Math.ceil(font.lineHeight * c.scale);
             // Optional per-stat background for readability on bright scenes.
