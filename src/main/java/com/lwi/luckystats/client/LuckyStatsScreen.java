@@ -176,7 +176,7 @@ public class LuckyStatsScreen extends Screen {
         long sec = ticks / 20;
         long h = sec / 3600;
         long m = (sec % 3600) / 60;
-        return h > 0 ? (h + "h " + m + "m") : (m + "m " + (sec % 60) + "s");
+        return h > 0 ? (h + "h " + m + "m " + (sec % 60) + "s") : (m + "m " + (sec % 60) + "s");
     }
 
     @Override
