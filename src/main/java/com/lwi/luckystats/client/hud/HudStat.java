@@ -78,8 +78,13 @@ public final class HudStat {
             double pct = PlayerStatsAccess.allTimeLuckPercent(data);
             return "Avg Luck % (all): " + (pct >= 0 ? String.format("%.1f%%", pct) : "-");
         }, null);
-        register("blessed", "Legendary drops +", data -> "Legendary drops: " + data.getInt(PlayerStatsAccess.K_BLESSED_BREAKS), null);
-        register("cursed", "Cursed drops -", data -> "Cursed drops: " + data.getInt(PlayerStatsAccess.K_CURSED_BREAKS), null);
+        register("cursed", "Cursed drops", data -> "Cursed drops: " + data.getInt(PlayerStatsAccess.K_CURSED_BREAKS), null);
+        // Modpack "legendary drops" tally pushed by Lucky Tweaks (incrementCounter key "legendary").
+        // The obsolete native "blessed" line (per-distribution jackpot count, K_BLESSED_BREAKS) was
+        // removed from the HUD and the stats screen in 1.0.3; its counter is still incremented/persisted
+        // but no longer displayed anywhere. Persisted "blessed" entries in a player's HUD layout become
+        // orphaned (kept verbatim, never rendered) — see HudConfig.load.
+        register("legendary_drops", "Legendary drops", data -> "Legendary drops: " + data.getInt(PlayerStatsAccess.K_LEGENDARY), null);
     }
 
     // ---- Formatting helpers (public: contributors' lambdas may reuse them) ----

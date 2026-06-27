@@ -103,7 +103,7 @@ public class LuckyStatsScreen extends Screen {
         }
         entries.sort(Comparator.comparingInt((TypeCount tc) -> tc.count).reversed());
 
-        int blessed = data.getInt(PlayerStatsAccess.K_BLESSED_BREAKS);
+        int legendary = data.getInt(PlayerStatsAccess.K_LEGENDARY);
         int cursed = data.getInt(PlayerStatsAccess.K_CURSED_BREAKS);
         double recentPct = PlayerStatsAccess.recentLuckPercent(data);
         double allTimePct = PlayerStatsAccess.allTimeLuckPercent(data);
@@ -115,8 +115,8 @@ public class LuckyStatsScreen extends Screen {
         y = drawLine(g, rightX, y, "Total broken", String.valueOf(total), RIGHT_OFFSET);
         y = drawLine(g, rightX, y, "Average Luck % (last " + PlayerStatsAccess.LUCK_PCT_WINDOW + ")", recentStr, RIGHT_OFFSET);
         y = drawLine(g, rightX, y, "Average Luck % (all time)", allTimeStr, RIGHT_OFFSET);
-        y = drawLine(g, rightX, y, "Legendary drops +", String.valueOf(blessed), RIGHT_OFFSET);
-        y = drawLine(g, rightX, y, "Cursed drops -", String.valueOf(cursed), RIGHT_OFFSET);
+        y = drawLine(g, rightX, y, "Legendary drops", String.valueOf(legendary), RIGHT_OFFSET);
+        y = drawLine(g, rightX, y, "Cursed drops", String.valueOf(cursed), RIGHT_OFFSET);
         y += 6;
 
         if (!entries.isEmpty()) {

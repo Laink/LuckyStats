@@ -13,6 +13,7 @@ import net.minecraft.network.chat.Component;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -32,6 +33,16 @@ public class HudEditScreen extends Screen {
     private static final int LIST_ROWS = HudStat.values().length;
     private static final int LIST_BOT = LIST_TOP + LIST_ROWS * ROW_H;
 
+    /** Preferred order for the edit list: the rarity trio reads Chance -> Legendary -> Cursed (user
+     *  request 2026-06-27); everything else keeps its natural order. Ids absent here (tool wand stats,
+     *  future contributors) fall to the end in registration order (the sort below is stable).
+     *  {@code luckytweaks_chance} is a sister-mod id -- harmless if Lucky Tweaks is absent (it simply
+     *  won't be in the registry, so it never appears in this list). */
+    private static final List<String> EDIT_ORDER = List.of(
+            "day", "stage", "playtime", "invasions", "mob_kills",
+            "total_broken", "avg_luck", "avg_luck_all",
+            "luckytweaks_chance", "legendary_drops", "cursed");
+
     /** Stats shown in the panel right now; entries may hide themselves (e.g. tool stats until first use). */
     private List<HudStat> visibleStats() {
         CompoundTag data = ClientStatsCache.get();
@@ -42,6 +53,12 @@ public class HudEditScreen extends Screen {
             }
             list.add(s);
         }
+        // Apply the preferred display order; unlisted ids (index -1 -> MAX_VALUE) stay last, keeping
+        // their registration order because List.sort is stable.
+        list.sort(Comparator.comparingInt((HudStat s) -> {
+            int idx = EDIT_ORDER.indexOf(s.id);
+            return idx < 0 ? Integer.MAX_VALUE : idx;
+        }));
         return list;
     }
 

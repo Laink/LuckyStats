@@ -31,6 +31,14 @@ public final class PlayerStatsAccess {
     public static final String K_LUCK_PCT_PERMIL_SUM = "luck_pct_permil_sum"; // Long, cumulative sum of percentiles in permil since world start
     public static final String K_LUCK_PCT_COUNT = "luck_pct_count";           // Int, total drop count for the all-time average
     public static final String K_FUZE_FIRST_DONE = "fuze_first_done";         // Bool (skip the scripted first Fuze blockling break)
+    /**
+     * Int counter of "legendary drops" pushed by another mod (Lucky Tweaks bumps it via
+     * {@link com.lwi.luckystats.api.LuckyStatsApi#incrementCounter} on each legendary drop). Lives
+     * at the compound root like any contributed counter, so it rides the same persistence and wire
+     * payload. Distinct from {@link #K_BLESSED_BREAKS} (Lucky Stats' own per-distribution jackpot
+     * count): this is the modpack's curated "legendary drops" tally. Display only here.
+     */
+    public static final String K_LEGENDARY = "legendary";
     public static final int LUCK_PCT_WINDOW = 10;
 
     private PlayerStatsAccess() {}
@@ -80,10 +88,12 @@ public final class PlayerStatsAccess {
         stats.putLong(K_LUCK_SCORE_SUM, stats.getLong(K_LUCK_SCORE_SUM) + tier);
         stats.putInt(K_LUCK_SCORE_COUNT, stats.getInt(K_LUCK_SCORE_COUNT) + 1);
         boolean rare = tierProbability <= RARE_THRESHOLD;
+        // NOTE: cursed_breaks is no longer auto-counted from a negative tier here. The pack now marks
+        // SELECTED cursed drops with the Elder Guardian curse sound, and Lucky Tweaks' CursedCounterMixin
+        // counts cursed_breaks at the draw (curated cursed = the twin of the legendary system). The blessed
+        // tally was likewise superseded by the "legendary" counter; it stays only as a dormant internal stat.
         if (rare && tier > 0) {
             stats.putInt(K_BLESSED_BREAKS, stats.getInt(K_BLESSED_BREAKS) + 1);
-        } else if (rare && tier < 0) {
-            stats.putInt(K_CURSED_BREAKS, stats.getInt(K_CURSED_BREAKS) + 1);
         }
     }
 
