@@ -64,7 +64,8 @@ public final class HudStat {
 
     // ---- Built-ins ----
     static {
-        register("day", "Day", data -> "Day: " + data.getLong(StatsCollector.D_DAY), null);
+        register("day", "Day", data -> "Day " + data.getLong(StatsCollector.D_DAY)
+                + ", " + StatsCollector.formatMcTime(data.getLong(StatsCollector.D_TIME)), null);
         register("stage", "Stage", data -> "Stage: " + capitalize(data.getString(StatsCollector.D_STAGE)), null);
         register("playtime", "Playtime", data -> "Playtime: " + formatPlaytime(data.getLong(PlayerStatsAccess.K_PLAYTIME_TICKS)), null);
         register("invasions", "Invasions", data -> "Invasions: " + data.getInt(PlayerStatsAccess.K_INVASIONS), null);

@@ -67,7 +67,8 @@ public class LuckyStatsScreen extends Screen {
         // ---- Left column: World + Combat ----
         y = 40;
         drawSection(g, leftX, y, "World"); y += 14;
-        y = drawLine(g, leftX, y, "Day", String.valueOf(data.getLong(StatsCollector.D_DAY)));
+        y = drawLine(g, leftX, y, "Day", data.getLong(StatsCollector.D_DAY)
+                + ", " + StatsCollector.formatMcTime(data.getLong(StatsCollector.D_TIME)));
         y = drawLine(g, leftX, y, "Stage", capitalize(data.getString(StatsCollector.D_STAGE)));
         y = drawLine(g, leftX, y, "Playtime", formatPlaytime(data.getLong(PlayerStatsAccess.K_PLAYTIME_TICKS)));
         y = drawLine(g, leftX, y, "Invasions", String.valueOf(data.getInt(PlayerStatsAccess.K_INVASIONS)));
