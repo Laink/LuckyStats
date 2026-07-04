@@ -26,6 +26,8 @@ public final class HudConfig {
     // LinkedHashMap (registry order), not EnumMap: HudStat is an open registry other mods add to.
     private final LinkedHashMap<HudStat, HudStatConfig> stats = new LinkedHashMap<>();
     public boolean globalEnabled = true;
+    /** Multiplier applied on top of every stat's own scale (whole-HUD text size). */
+    public float globalScale = 1.0f;
     /** Layout entries whose stat id is not currently registered (their contributor mod is absent or
      *  failed setup). Preserved verbatim across load/save so a temporarily-missing mod's pinned
      *  stats are never destroyed (audit 2026-06-12). */
@@ -113,6 +115,7 @@ public final class HudConfig {
                 }
             }
             if (obj.has("globalEnabled")) cfg.globalEnabled = obj.get("globalEnabled").getAsBoolean();
+            if (obj.has("globalScale")) cfg.globalScale = obj.get("globalScale").getAsFloat();
         } catch (Throwable t) {
             LOGGER.warn("Failed to load HUD config: {}", t.toString());
         }
@@ -145,6 +148,7 @@ public final class HudConfig {
             }
             root.add("stats", statsObj);
             root.addProperty("globalEnabled", globalEnabled);
+            root.addProperty("globalScale", globalScale);
             Files.writeString(p, root.toString());
         } catch (IOException t) {
             LOGGER.warn("Failed to save HUD config: {}", t.toString());

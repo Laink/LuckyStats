@@ -50,22 +50,25 @@ public class HudOverlay {
                 text = e.getKey().label + ": ?";
             }
             if (text == null) continue; // stat hides itself (e.g. wand stats while never used)
-            int x = c.anchor.resolveX(screenWidth, c.offsetX);
-            int y = c.anchor.resolveY(screenHeight, c.offsetY);
-            int w = (int) Math.ceil(font.width(text) * c.scale);
-            int h = (int) Math.ceil(font.lineHeight * c.scale);
+            float sc = c.scale * cfg.globalScale;   // per-line scale x whole-HUD scale
+            // Offsets are stored in 100%-scale units and multiplied by the global scale here, so the
+            // whole LAYOUT scales around each anchor (line spacing grows with the text -- no overlap).
+            int x = c.anchor.resolveX(screenWidth, Math.round(c.offsetX * cfg.globalScale));
+            int y = c.anchor.resolveY(screenHeight, Math.round(c.offsetY * cfg.globalScale));
+            int w = (int) Math.ceil(font.width(text) * sc);
+            int h = (int) Math.ceil(font.lineHeight * sc);
             // Optional per-stat background for readability on bright scenes.
             if (c.background == 1) {
                 g.fill(x - 2, y - 1, x + w + 2, y + h + 1, 0xAA000000);
             } else if (c.background == 2) {
                 g.renderOutline(x - 2, y - 1, w + 4, h + 2, 0x88000000);
             }
-            if (c.scale == 1.0f) {
+            if (sc == 1.0f) {
                 g.drawString(font, text, x, y, c.color, c.shadow);
             } else {
                 g.pose().pushPose();
                 g.pose().translate(x, y, 0);
-                g.pose().scale(c.scale, c.scale, 1.0f);
+                g.pose().scale(sc, sc, 1.0f);
                 g.drawString(font, text, 0, 0, c.color, c.shadow);
                 g.pose().popPose();
             }
@@ -85,10 +88,12 @@ public class HudOverlay {
         }
         if (text == null) return null; // stat is hiding itself
         Font font = Minecraft.getInstance().font;
-        int x = cfg.anchor.resolveX(screenW, cfg.offsetX);
-        int y = cfg.anchor.resolveY(screenH, cfg.offsetY);
-        int w = (int) Math.ceil(font.width(text) * cfg.scale);
-        int h = (int) Math.ceil(font.lineHeight * cfg.scale);
+        float gs = HudConfig.get().globalScale;
+        float sc = cfg.scale * gs;
+        int x = cfg.anchor.resolveX(screenW, Math.round(cfg.offsetX * gs));
+        int y = cfg.anchor.resolveY(screenH, Math.round(cfg.offsetY * gs));
+        int w = (int) Math.ceil(font.width(text) * sc);
+        int h = (int) Math.ceil(font.lineHeight * sc);
         return new int[]{x, y, w, h};
     }
 }

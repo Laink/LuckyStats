@@ -25,13 +25,15 @@ import java.util.List;
  */
 public class HudEditScreen extends Screen {
     private static final int PANEL_W = 280;
-    private static final int LIST_TOP = 24;
-    private static final int ROW_H = 14;
+    // 12 px rows (was 14): with the sister mods' contributed stats the list grew past what a
+    // GUI-scale-3 screen can hold, so the rows are compacted and the panel height is dynamic.
+    private static final int ROW_H = 12;
+    /** The whole-HUD scale row sits between the header and the stat list. */
+    private static final int GLOBAL_ROW_Y = 22;
+    private static final int LIST_TOP = GLOBAL_ROW_Y + ROW_H + 4;
     private static final int CHECK_X = 6;
     private static final int LABEL_X = 26;
     private static final int ANCHOR_X = 190;
-    private static final int LIST_ROWS = HudStat.values().length;
-    private static final int LIST_BOT = LIST_TOP + LIST_ROWS * ROW_H;
 
     /** Preferred order for the edit list: the rarity trio reads Chance -> Legendary -> Cursed (user
      *  request 2026-06-27); everything else keeps its natural order. Ids absent here (tool wand stats,
@@ -69,8 +71,13 @@ public class HudEditScreen extends Screen {
     private static final int OPT_LABEL_X = 6;
     private static final int OPT_VALUE_X = 90;
     private static final int PANEL_HEADER_H = 18;
-    private static final int PANEL_H = LIST_BOT + 14 + 7 * ROW_H + 20;
     private static final int GRID_SIZE = 10;
+
+    /** Panel height for the CURRENTLY visible rows — hidden entries shrink it, and the options
+     *  block is only reserved while a stat is selected (keeps the panel inside a GUI-scale-3 screen). */
+    private int panelH() {
+        return dynamicListBot() + (selected != null ? 8 + 14 + 6 * ROW_H + 6 : 8);
+    }
 
     private static final int[] PRESET_COLORS = {
             0xFFFFFFFF, 0xFFFFD93D, 0xFFFF5555, 0xFF55FF55,
@@ -110,7 +117,7 @@ public class HudEditScreen extends Screen {
                 .build());
         if (!panelPositioned) {
             panelX = (this.width - PANEL_W) / 2;
-            panelY = Math.max(0, (this.height - PANEL_H) / 2);
+            panelY = Math.max(0, (this.height - panelH()) / 2);
             panelPositioned = true;
         }
     }
@@ -129,6 +136,7 @@ public class HudEditScreen extends Screen {
             c.background = 0;
         }
         HudConfig.get().globalEnabled = true;
+        HudConfig.get().globalScale = 1.0f;
         selected = null;
     }
 
@@ -175,7 +183,7 @@ public class HudEditScreen extends Screen {
         int px = panelX;
         int py = panelY;
         // Panel background.
-        g.fill(px, py, px + PANEL_W, py + PANEL_H, 0xEE0F0F0F);
+        g.fill(px, py, px + PANEL_W, py + panelH(), 0xEE0F0F0F);
         // Header bar (drag handle).
         g.fill(px, py, px + PANEL_W, py + PANEL_HEADER_H, 0xFF252525);
         g.drawString(this.font, "≡  " + this.title.getString(), px + 8, py + 6, 0xFFFFD93D, true);
@@ -183,6 +191,13 @@ public class HudEditScreen extends Screen {
         boolean ge = HudConfig.get().globalEnabled;
         String globalLabel = ge ? "[HUD: ON]" : "[HUD: OFF]";
         g.drawString(this.font, globalLabel, px + PANEL_W - 60, py + 6, ge ? 0xFF80FF80 : 0xFFFF8080, true);
+
+        // ---- Whole-HUD scale row (applies on top of each line's own scale) ----
+        int gy = py + GLOBAL_ROW_Y;
+        g.drawString(this.font, "HUD scale:", px + CHECK_X, gy + 2, 0xFFAAAAAA, false);
+        g.drawString(this.font, "[" + Math.round(HudConfig.get().globalScale * 100) + "%]",
+                px + OPT_VALUE_X, gy + 2, 0xFFFFFFFF, false);
+        g.fill(px, py + LIST_TOP - 3, px + PANEL_W, py + LIST_TOP - 2, 0xFF333333);
 
         // ---- Stat list ----
         List<HudStat> visible = visibleStats();
@@ -193,9 +208,8 @@ public class HudEditScreen extends Screen {
             if (isSel) g.fill(px, y - 1, px + PANEL_W, y + ROW_H - 1, 0x33FFD93D);
             g.drawString(this.font, cfg.enabled ? "[x]" : "[ ]", px + CHECK_X, y + 3, 0xFFCCCCCC, false);
             g.drawString(this.font, stat.label, px + LABEL_X, y + 3, isSel ? 0xFFFFD93D : 0xFFFFFFFF, false);
-            if (cfg.enabled) {
-                g.drawString(this.font, cfg.anchor.label(), px + ANCHOR_X, y + 3, 0xFF80B0FF, false);
-            }
+            g.drawString(this.font, positionLabel(stat, cfg), px + ANCHOR_X, y + 3,
+                    cfg.enabled ? 0xFF80B0FF : 0xFF666666, false);
             y += ROW_H;
         }
 
@@ -236,7 +250,7 @@ public class HudEditScreen extends Screen {
     }
 
     private boolean pointInPanel(double mx, double my) {
-        return mx >= panelX && mx < panelX + PANEL_W && my >= panelY && my < panelY + PANEL_H;
+        return mx >= panelX && mx < panelX + PANEL_W && my >= panelY && my < panelY + panelH();
     }
 
     private boolean pointInHeader(double mx, double my) {
@@ -269,6 +283,11 @@ public class HudEditScreen extends Screen {
             int localY = (int) mouseY - panelY;
             List<HudStat> visible = visibleStats();
             int listBot = LIST_TOP + visible.size() * ROW_H;
+            // Whole-HUD scale row (between the header and the list).
+            if (localY >= GLOBAL_ROW_Y && localY < LIST_TOP - 3) {
+                HudConfig.get().globalScale = nextScale(HudConfig.get().globalScale);
+                return true;
+            }
             // Stat list rows.
             if (localY >= LIST_TOP && localY < listBot) {
                 int rowIndex = (localY - LIST_TOP) / ROW_H;
@@ -330,18 +349,20 @@ public class HudEditScreen extends Screen {
         }
         if (draggingStat && selected != null) {
             HudStatConfig cfg = HudConfig.get().of(selected);
-            int wantedX = dragOriginalOffsetX + ((int) mouseX - dragOriginMouseX);
-            int wantedY = dragOriginalOffsetY + ((int) mouseY - dragOriginMouseY);
-            // Default: snap the resulting SCREEN position to the GRID_SIZE grid. Hold Shift
-            // to disable snap for pixel-perfect placement.
+            float gs = globalScale();
+            int anchorX = cfg.anchor.resolveX(this.width, 0);
+            int anchorY = cfg.anchor.resolveY(this.height, 0);
+            // Work in SCREEN space (offsets are stored in 100%-scale units, x globalScale at render).
+            int wantedSx = anchorX + Math.round(dragOriginalOffsetX * gs) + ((int) mouseX - dragOriginMouseX);
+            int wantedSy = anchorY + Math.round(dragOriginalOffsetY * gs) + ((int) mouseY - dragOriginMouseY);
+            // Default: snap the SCREEN position to the GRID_SIZE grid. Hold Shift to disable
+            // snap for pixel-perfect placement.
             if (!hasShiftDown()) {
-                int anchorX = cfg.anchor.resolveX(this.width, 0);
-                int anchorY = cfg.anchor.resolveY(this.height, 0);
-                int snappedSx = Math.round((anchorX + wantedX) / (float) GRID_SIZE) * GRID_SIZE;
-                int snappedSy = Math.round((anchorY + wantedY) / (float) GRID_SIZE) * GRID_SIZE;
-                wantedX = snappedSx - anchorX;
-                wantedY = snappedSy - anchorY;
+                wantedSx = Math.round(wantedSx / (float) GRID_SIZE) * GRID_SIZE;
+                wantedSy = Math.round(wantedSy / (float) GRID_SIZE) * GRID_SIZE;
             }
+            int wantedX = Math.round((wantedSx - anchorX) / gs);
+            int wantedY = Math.round((wantedSy - anchorY) / gs);
             int curX = cfg.offsetX;
             int curY = cfg.offsetY;
             // Try full diagonal move first; fall back to single-axis moves so the user can
@@ -413,8 +434,15 @@ public class HudEditScreen extends Screen {
         if (maxSy < minSy) maxSy = minSy;
         int clampedSx = Math.max(minSx, Math.min(maxSx, bb[0]));
         int clampedSy = Math.max(minSy, Math.min(maxSy, bb[1]));
-        cfg.offsetX = clampedSx - anchorX;
-        cfg.offsetY = clampedSy - anchorY;
+        float gs = globalScale();
+        cfg.offsetX = Math.round((clampedSx - anchorX) / gs);
+        cfg.offsetY = Math.round((clampedSy - anchorY) / gs);
+    }
+
+    /** The whole-HUD scale, guarded against a broken config value. */
+    private static float globalScale() {
+        float gs = HudConfig.get().globalScale;
+        return gs > 0.01f ? gs : 1.0f;
     }
 
     @Nullable
@@ -436,7 +464,8 @@ public class HudEditScreen extends Screen {
         cfg.anchor = Anchor.TOP_LEFT;
         cfg.offsetX = GRID_SIZE;
         selected = stat; // overlapsAnotherStat() uses `selected` for its bounding box
-        // Step = smallest multiple of GRID_SIZE that fits a row of text at this scale.
+        // Step = smallest multiple of GRID_SIZE that fits a row of text at this scale (100%-scale
+        // units, like the offsets -- the global scale multiplies both at render).
         int rawStep = (int) Math.ceil(this.font.lineHeight * cfg.scale);
         int step = ((rawStep + GRID_SIZE - 1) / GRID_SIZE) * GRID_SIZE;
         int y = GRID_SIZE;
@@ -448,8 +477,8 @@ public class HudEditScreen extends Screen {
         clampToScreen(cfg);
     }
 
-    /** Compute a sensible default offset so the text is on-screen near the anchor corner. */
-    private void setDefaultOffsetForAnchor(HudStat stat, HudStatConfig cfg) {
+    /** The default offset (x, y) placing this stat neatly at its anchor corner (5 px margins). */
+    private int[] defaultOffsetForAnchor(HudStat stat, HudStatConfig cfg) {
         CompoundTag data = ClientStatsCache.get();
         String text;
         try {
@@ -457,15 +486,51 @@ public class HudEditScreen extends Screen {
         } catch (Throwable t) {
             text = stat.label;
         }
+        // 100%-scale units on purpose: the render multiplies offsets AND text size by the global
+        // scale, so margins computed at 100% keep their proportions at any HUD scale.
         int tw = (int) Math.ceil(this.font.width(text) * cfg.scale);
         int th = (int) Math.ceil(this.font.lineHeight * cfg.scale);
         Anchor a = cfg.anchor;
-        if (a.xFrac < 0.4) cfg.offsetX = 5;
-        else if (a.xFrac > 0.6) cfg.offsetX = -tw - 5;
-        else cfg.offsetX = -tw / 2;
-        if (a.yFrac < 0.4) cfg.offsetY = 5;
-        else if (a.yFrac > 0.6) cfg.offsetY = -th - 5;
-        else cfg.offsetY = -th / 2;
+        int ox;
+        int oy;
+        if (a.xFrac < 0.4) ox = 5;
+        else if (a.xFrac > 0.6) ox = -tw - 5;
+        else ox = -tw / 2;
+        if (a.yFrac < 0.4) oy = 5;
+        else if (a.yFrac > 0.6) oy = -th - 5;
+        else oy = -th / 2;
+        return new int[]{ox, oy};
+    }
+
+    /** Compute a sensible default offset so the text is on-screen near the anchor corner. */
+    private void setDefaultOffsetForAnchor(HudStat stat, HudStatConfig cfg) {
+        int[] def = defaultOffsetForAnchor(stat, cfg);
+        cfg.offsetX = def[0];
+        cfg.offsetY = def[1];
+    }
+
+    /**
+     * List label for a stat's position: the anchor's name while the stat sits ON a predefined spot
+     * (exactly at the anchor point, or at that anchor's default 5 px placement), "Custom" once it
+     * was dragged anywhere else. Shown for unpinned stats too (their stored/default position).
+     */
+    private String positionLabel(HudStat stat, HudStatConfig cfg) {
+        if (cfg.offsetX == 0 && cfg.offsetY == 0) {
+            return cfg.anchor.label();
+        }
+        int[] def = defaultOffsetForAnchor(stat, cfg);
+        if (cfg.offsetX == def[0] && cfg.offsetY == def[1]) {
+            return cfg.anchor.label();
+        }
+        return "Custom";
+    }
+
+    private static float nextScale(float current) {
+        int idx = -1;
+        for (int i = 0; i < PRESET_SCALES.length; i++) {
+            if (Math.abs(PRESET_SCALES[i] - current) < 0.01f) { idx = i; break; }
+        }
+        return PRESET_SCALES[(idx + 1) % PRESET_SCALES.length];
     }
 
     /** Cycling anchor TELEPORTS the stat to its new anchor's default offset (intuitive). */
