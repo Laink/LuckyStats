@@ -76,16 +76,31 @@ public class LuckyStatsScreen extends Screen {
         drawSection(g, leftX, y, "Combat"); y += 14;
         y = drawLine(g, leftX, y, "Mob kills", String.valueOf(data.getInt(StatsCollector.D_MOB_KILLS)));
         // ---- Contributed sections (other mods, via LuckyStatsClientApi) ----
+        // Merge by title so several mods can add rows to ONE section (e.g. Optional Suffering's "Luck"
+        // total/malus + Lucky XP's merchant temp/perm bonus land under a single "Luck" header rather
+        // than two). First-seen title order is preserved.
+        // Group the contributing sections by title (first-seen title order), then within each title sort
+        // the contributors by their 'order' so a summary row (Lucky Tweaks' Total chance, high order)
+        // renders below the rows it sums (malus / temporary / permanent).
+        java.util.LinkedHashMap<String, java.util.List<ScreenSections.Section>> byTitle = new java.util.LinkedHashMap<>();
         for (ScreenSections.Section section : ScreenSections.all()) {
-            java.util.List<ScreenSections.Row> rows;
-            try {
-                rows = section.rows().apply(data);
-            } catch (Throwable t) {
-                continue;
+            byTitle.computeIfAbsent(section.title(), k -> new java.util.ArrayList<>()).add(section);
+        }
+        for (java.util.Map.Entry<String, java.util.List<ScreenSections.Section>> e : byTitle.entrySet()) {
+            java.util.List<ScreenSections.Section> secs = new java.util.ArrayList<>(e.getValue());
+            secs.sort(java.util.Comparator.comparingInt(ScreenSections.Section::order));
+            java.util.List<ScreenSections.Row> rows = new java.util.ArrayList<>();
+            for (ScreenSections.Section s : secs) {
+                try {
+                    java.util.List<ScreenSections.Row> r = s.rows().apply(data);
+                    if (r != null) rows.addAll(r);
+                } catch (Throwable t) {
+                    // a broken provider must not break the rest of the screen
+                }
             }
-            if (rows == null || rows.isEmpty()) continue;
+            if (rows.isEmpty()) continue;
             y += 12;
-            drawSection(g, leftX, y, section.title()); y += 14;
+            drawSection(g, leftX, y, e.getKey()); y += 14;
             for (ScreenSections.Row row : rows) {
                 y = drawLine(g, leftX, y, row.label(), row.value());
             }

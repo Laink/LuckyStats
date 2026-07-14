@@ -45,4 +45,13 @@ public final class LuckyStatsClientApi {
     public static void registerScreenSection(String title, Function<CompoundTag, List<ScreenSections.Row>> rows) {
         ScreenSections.register(title, rows);
     }
+
+    /**
+     * Same, with an {@code order} that sorts contributors sharing a title (lower renders first). Use a
+     * high order for a summary row that sums the others -- e.g. Lucky Tweaks' "Total chance" sits below
+     * the malus/temporary/permanent rows the other mods add to the "Luck" section.
+     */
+    public static void registerScreenSection(String title, int order, Function<CompoundTag, List<ScreenSections.Row>> rows) {
+        ScreenSections.register(title, order, rows);
+    }
 }
