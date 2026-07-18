@@ -112,7 +112,7 @@ public class HudEditScreen extends Screen {
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
                 .bounds(this.width / 2 - 50, this.height - 26, 100, 20)
                 .build());
-        addRenderableWidget(Button.builder(Component.literal("Reset All"), b -> resetAll())
+        addRenderableWidget(Button.builder(Component.translatable("luckystats.hud_edit.reset_all"), b -> resetAll())
                 .bounds(this.width / 2 + 60, this.height - 26, 100, 20)
                 .build());
         if (!panelPositioned) {
@@ -194,7 +194,8 @@ public class HudEditScreen extends Screen {
 
         // ---- Whole-HUD scale row (applies on top of each line's own scale) ----
         int gy = py + GLOBAL_ROW_Y;
-        g.drawString(this.font, "HUD scale:", px + CHECK_X, gy + 2, 0xFFAAAAAA, false);
+        g.drawString(this.font, net.minecraft.client.resources.language.I18n.get("luckystats.hud_edit.scale"),
+                px + CHECK_X, gy + 2, 0xFFAAAAAA, false);
         g.drawString(this.font, "[" + Math.round(HudConfig.get().globalScale * 100) + "%]",
                 px + OPT_VALUE_X, gy + 2, 0xFFFFFFFF, false);
         g.fill(px, py + LIST_TOP - 3, px + PANEL_W, py + LIST_TOP - 2, 0xFF333333);
@@ -207,7 +208,8 @@ public class HudEditScreen extends Screen {
             boolean isSel = stat == selected;
             if (isSel) g.fill(px, y - 1, px + PANEL_W, y + ROW_H - 1, 0x33FFD93D);
             g.drawString(this.font, cfg.enabled ? "[x]" : "[ ]", px + CHECK_X, y + 3, 0xFFCCCCCC, false);
-            g.drawString(this.font, stat.label, px + LABEL_X, y + 3, isSel ? 0xFFFFD93D : 0xFFFFFFFF, false);
+            g.drawString(this.font, com.lwi.luckystats.client.LuckyStatsScreen.tr(stat.label),
+                    px + LABEL_X, y + 3, isSel ? 0xFFFFD93D : 0xFFFFFFFF, false);
             g.drawString(this.font, positionLabel(stat, cfg), px + ANCHOR_X, y + 3,
                     cfg.enabled ? 0xFF80B0FF : 0xFF666666, false);
             y += ROW_H;
@@ -218,23 +220,25 @@ public class HudEditScreen extends Screen {
             int oy = py + dynamicListBot() + 8;
             g.fill(px, oy - 4, px + PANEL_W, oy - 3, 0xFF333333);
             HudStatConfig cfg = HudConfig.get().of(selected);
-            g.drawString(this.font, "Options: " + selected.label, px + OPT_LABEL_X, oy, 0xFFFFD93D, false);
+            g.drawString(this.font, net.minecraft.client.resources.language.I18n.get("luckystats.hud_edit.options",
+                    com.lwi.luckystats.client.LuckyStatsScreen.tr(selected.label)), px + OPT_LABEL_X, oy, 0xFFFFD93D, false);
             oy += 14;
             if (cfg.enabled) {
-                drawOptionLine(g, px, oy, "Anchor", cfg.anchor.label());            oy += ROW_H;
-                drawOptionLine(g, px, oy, "Color", colorName(cfg.color), cfg.color); oy += ROW_H;
-                drawOptionLine(g, px, oy, "Scale", Math.round(cfg.scale * 100) + "%"); oy += ROW_H;
-                drawOptionLine(g, px, oy, "Shadow", cfg.shadow ? "[x]" : "[ ]");    oy += ROW_H;
-                drawOptionLine(g, px, oy, "Background", bgName(cfg.background));    oy += ROW_H;
-                drawOptionLine(g, px, oy, "Reset", "click");
+                drawOptionLine(g, px, oy, "luckystats.opt.anchor", cfg.anchor.label());            oy += ROW_H;
+                drawOptionLine(g, px, oy, "luckystats.opt.color", colorName(cfg.color), cfg.color); oy += ROW_H;
+                drawOptionLine(g, px, oy, "luckystats.opt.scale", Math.round(cfg.scale * 100) + "%"); oy += ROW_H;
+                drawOptionLine(g, px, oy, "luckystats.opt.shadow", cfg.shadow ? "[x]" : "[ ]");    oy += ROW_H;
+                drawOptionLine(g, px, oy, "luckystats.opt.background", bgName(cfg.background));    oy += ROW_H;
+                drawOptionLine(g, px, oy, "luckystats.opt.reset", com.lwi.luckystats.client.LuckyStatsScreen.tr("luckystats.opt.click"));
             } else {
-                g.drawString(this.font, "(not pinned)", px + OPT_LABEL_X, oy, 0xFF888888, false);
+                g.drawString(this.font, net.minecraft.client.resources.language.I18n.get("luckystats.hud_edit.not_pinned"),
+                        px + OPT_LABEL_X, oy, 0xFF888888, false);
             }
         }
 
         // Hint at the bottom of the screen.
-        String hint = "Drag stat to move it • snaps to grid • Shift = pixel-perfect";
-        if (!ge) hint = "[HUD globally OFF — toggle the badge above]";
+        String hint = net.minecraft.client.resources.language.I18n.get("luckystats.hud_edit.hint");
+        if (!ge) hint = net.minecraft.client.resources.language.I18n.get("luckystats.hud_edit.hint_off");
         g.drawString(this.font, hint, 6, this.height - 10, 0xFFAAAAAA, true);
 
         super.render(g, mouseX, mouseY, partialTicks);
@@ -245,7 +249,7 @@ public class HudEditScreen extends Screen {
     }
 
     private void drawOptionLine(GuiGraphics g, int px, int y, String label, String value, int valueColor) {
-        g.drawString(this.font, label + ":", px + OPT_LABEL_X, y, 0xFFAAAAAA, false);
+        g.drawString(this.font, com.lwi.luckystats.client.LuckyStatsScreen.tr(label) + ":", px + OPT_LABEL_X, y, 0xFFAAAAAA, false);
         g.drawString(this.font, "[" + value + "]", px + OPT_VALUE_X, y, valueColor, false);
     }
 
@@ -522,7 +526,7 @@ public class HudEditScreen extends Screen {
         if (cfg.offsetX == def[0] && cfg.offsetY == def[1]) {
             return cfg.anchor.label();
         }
-        return "Custom";
+        return net.minecraft.client.resources.language.I18n.get("luckystats.hud_edit.custom");
     }
 
     private static float nextScale(float current) {
@@ -569,21 +573,26 @@ public class HudEditScreen extends Screen {
     }
 
     private static String colorName(int c) {
-        return switch (c) {
-            case 0xFFFFFFFF -> "White";
-            case 0xFFFFD93D -> "Gold";
-            case 0xFFFF5555 -> "Red";
-            case 0xFF55FF55 -> "Green";
-            case 0xFF55FFFF -> "Cyan";
-            case 0xFFFF55FF -> "Pink";
-            case 0xFFFF9933 -> "Orange";
-            case 0xFFAAAAAA -> "Gray";
-            default -> "Custom";
+        String key = switch (c) {
+            case 0xFFFFFFFF -> "luckystats.color.white";
+            case 0xFFFFD93D -> "luckystats.color.gold";
+            case 0xFFFF5555 -> "luckystats.color.red";
+            case 0xFF55FF55 -> "luckystats.color.green";
+            case 0xFF55FFFF -> "luckystats.color.cyan";
+            case 0xFFFF55FF -> "luckystats.color.pink";
+            case 0xFFFF9933 -> "luckystats.color.orange";
+            case 0xFFAAAAAA -> "luckystats.color.gray";
+            default -> "luckystats.hud_edit.custom";
         };
+        return net.minecraft.client.resources.language.I18n.get(key);
     }
 
     private static String bgName(int b) {
-        return switch (b) { case 1 -> "Box"; case 2 -> "Outline"; default -> "None"; };
+        return net.minecraft.client.resources.language.I18n.get(switch (b) {
+            case 1 -> "luckystats.bg.box";
+            case 2 -> "luckystats.bg.outline";
+            default -> "luckystats.bg.none";
+        });
     }
 
     @Override

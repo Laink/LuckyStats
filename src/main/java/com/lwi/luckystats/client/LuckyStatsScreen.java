@@ -66,15 +66,15 @@ public class LuckyStatsScreen extends Screen {
 
         // ---- Left column: World + Combat ----
         y = 40;
-        drawSection(g, leftX, y, "World"); y += 14;
-        y = drawLine(g, leftX, y, "Day", data.getLong(StatsCollector.D_DAY)
+        drawSection(g, leftX, y, "luckystats.screen.world"); y += 14;
+        y = drawLine(g, leftX, y, "luckystats.stat.day", data.getLong(StatsCollector.D_DAY)
                 + ", " + StatsCollector.formatMcTime(data.getLong(StatsCollector.D_TIME)));
-        y = drawLine(g, leftX, y, "Stage", capitalize(data.getString(StatsCollector.D_STAGE)));
-        y = drawLine(g, leftX, y, "Playtime", formatPlaytime(data.getLong(PlayerStatsAccess.K_PLAYTIME_TICKS)));
-        y = drawLine(g, leftX, y, "Invasions", String.valueOf(data.getInt(PlayerStatsAccess.K_INVASIONS)));
+        y = drawLine(g, leftX, y, "luckystats.stat.stage", capitalize(data.getString(StatsCollector.D_STAGE)));
+        y = drawLine(g, leftX, y, "luckystats.stat.playtime", formatPlaytime(data.getLong(PlayerStatsAccess.K_PLAYTIME_TICKS)));
+        y = drawLine(g, leftX, y, "luckystats.stat.invasions", String.valueOf(data.getInt(PlayerStatsAccess.K_INVASIONS)));
         y += 12;
-        drawSection(g, leftX, y, "Combat"); y += 14;
-        y = drawLine(g, leftX, y, "Mob kills", String.valueOf(data.getInt(StatsCollector.D_MOB_KILLS)));
+        drawSection(g, leftX, y, "luckystats.screen.combat"); y += 14;
+        y = drawLine(g, leftX, y, "luckystats.stat.mob_kills", String.valueOf(data.getInt(StatsCollector.D_MOB_KILLS)));
         // ---- Contributed sections (other mods, via LuckyStatsClientApi) ----
         // Merge by title so several mods can add rows to ONE section (e.g. Optional Suffering's "Luck"
         // total/malus + Lucky XP's merchant temp/perm bonus land under a single "Luck" header rather
@@ -108,7 +108,7 @@ public class LuckyStatsScreen extends Screen {
 
         // ---- Right column: Lucky Blocks ----
         y = 40;
-        drawSection(g, rightX, y, "Lucky Blocks Broken"); y += 14;
+        drawSection(g, rightX, y, "luckystats.screen.blocks_broken"); y += 14;
         CompoundTag broken = data.getCompound(PlayerStatsAccess.K_LUCKY_BLOCKS_BROKEN);
         int total = 0;
         List<TypeCount> entries = new ArrayList<>();
@@ -128,15 +128,17 @@ public class LuckyStatsScreen extends Screen {
         // Right-column values use a wider offset (150) because two of these labels are long;
         // we apply it to every row in this column so the values still line up.
         final int RIGHT_OFFSET = 150;
-        y = drawLine(g, rightX, y, "Total broken", String.valueOf(total), RIGHT_OFFSET);
-        y = drawLine(g, rightX, y, "Average Luck % (last " + PlayerStatsAccess.LUCK_PCT_WINDOW + ")", recentStr, RIGHT_OFFSET);
-        y = drawLine(g, rightX, y, "Average Luck % (all time)", allTimeStr, RIGHT_OFFSET);
-        y = drawLine(g, rightX, y, "Legendary drops", String.valueOf(legendary), RIGHT_OFFSET);
-        y = drawLine(g, rightX, y, "Cursed drops", String.valueOf(cursed), RIGHT_OFFSET);
+        y = drawLine(g, rightX, y, "luckystats.stat.total_broken", String.valueOf(total), RIGHT_OFFSET);
+        y = drawLine(g, rightX, y, net.minecraft.client.resources.language.I18n.get(
+                "luckystats.screen.avg_luck_recent", PlayerStatsAccess.LUCK_PCT_WINDOW), recentStr, RIGHT_OFFSET);
+        y = drawLine(g, rightX, y, "luckystats.stat.avg_luck_all", allTimeStr, RIGHT_OFFSET);
+        y = drawLine(g, rightX, y, "luckystats.stat.legendary", String.valueOf(legendary), RIGHT_OFFSET);
+        y = drawLine(g, rightX, y, "luckystats.stat.cursed", String.valueOf(cursed), RIGHT_OFFSET);
         y += 6;
 
         if (!entries.isEmpty()) {
-            g.drawString(this.font, Component.literal("By type:").withStyle(ChatFormatting.GRAY), rightX, y, LABEL_COLOR, false);
+            g.drawString(this.font, Component.literal(tr("luckystats.screen.by_type"))
+                    .withStyle(ChatFormatting.GRAY), rightX, y, LABEL_COLOR, false);
             y += 14;
             int shown = 0;
             for (TypeCount tc : entries) {
@@ -152,15 +154,26 @@ public class LuckyStatsScreen extends Screen {
                 shown++;
             }
             if (entries.size() > TOP_BLOCKS_SHOWN) {
-                g.drawString(this.font, "+ " + (entries.size() - TOP_BLOCKS_SHOWN) + " more", rightX + 22, y, LABEL_COLOR, false);
+                g.drawString(this.font, net.minecraft.client.resources.language.I18n.get(
+                        "luckystats.screen.more", entries.size() - TOP_BLOCKS_SHOWN), rightX + 22, y, LABEL_COLOR, false);
             }
         }
 
         super.render(g, mouseX, mouseY, partialTicks);
     }
 
+    /**
+     * Resolve a translation key through the language table WITHOUT {@code String.format}: contributed
+     * titles/labels may be plain text (backwards compatible — an unknown key comes back verbatim) and
+     * values may contain a literal '%' that would blow up a formatter. Providers register KEYS, each
+     * defined in its own mod's lang file, so same-key sections still merge across languages.
+     */
+    public static String tr(String s) {
+        return net.minecraft.locale.Language.getInstance().getOrDefault(s);
+    }
+
     private void drawSection(GuiGraphics g, int x, int y, String text) {
-        g.drawString(this.font, Component.literal(text).withStyle(ChatFormatting.BOLD), x, y, SECTION_COLOR, false);
+        g.drawString(this.font, Component.literal(tr(text)).withStyle(ChatFormatting.BOLD), x, y, SECTION_COLOR, false);
     }
 
     private int drawLine(GuiGraphics g, int x, int y, String label, String value) {
@@ -168,8 +181,8 @@ public class LuckyStatsScreen extends Screen {
     }
 
     private int drawLine(GuiGraphics g, int x, int y, String label, String value, int valueOffset) {
-        g.drawString(this.font, label, x, y, LABEL_COLOR, false);
-        g.drawString(this.font, value, x + valueOffset, y, VALUE_COLOR, false);
+        g.drawString(this.font, tr(label), x, y, LABEL_COLOR, false);
+        g.drawString(this.font, tr(value), x + valueOffset, y, VALUE_COLOR, false);
         return y + 11;
     }
 

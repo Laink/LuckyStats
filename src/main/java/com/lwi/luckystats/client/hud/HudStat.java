@@ -2,6 +2,7 @@ package com.lwi.luckystats.client.hud;
 
 import com.lwi.luckystats.util.PlayerStatsAccess;
 import com.lwi.luckystats.util.StatsCollector;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.nbt.CompoundTag;
 
 import javax.annotation.Nullable;
@@ -63,29 +64,39 @@ public final class HudStat {
     }
 
     // ---- Built-ins ----
+    // Labels are lang KEYS (resolved by the display code via Language.getOrDefault, backwards
+    // compatible with plain-text labels from contributors); formatters resolve their own key at
+    // RENDER time (I18n.get), so a language switch takes effect on the next frame.
     static {
-        register("day", "Day", data -> "Day " + data.getLong(StatsCollector.D_DAY)
-                + ", " + StatsCollector.formatMcTime(data.getLong(StatsCollector.D_TIME)), null);
-        register("stage", "Stage", data -> "Stage: " + capitalize(data.getString(StatsCollector.D_STAGE)), null);
-        register("playtime", "Playtime", data -> "Playtime: " + formatPlaytime(data.getLong(PlayerStatsAccess.K_PLAYTIME_TICKS)), null);
-        register("invasions", "Invasions", data -> "Invasions: " + data.getInt(PlayerStatsAccess.K_INVASIONS), null);
-        register("mob_kills", "Mob kills", data -> "Mob kills: " + data.getInt(StatsCollector.D_MOB_KILLS), null);
-        register("total_broken", "Total broken", data -> "Lucky blocks: " + sumChildInts(data.getCompound(PlayerStatsAccess.K_LUCKY_BLOCKS_BROKEN)), null);
-        register("avg_luck", "Average Luck % (last 10)", data -> {
+        register("day", "luckystats.stat.day", data -> I18n.get("luckystats.hud.day",
+                data.getLong(StatsCollector.D_DAY), StatsCollector.formatMcTime(data.getLong(StatsCollector.D_TIME))), null);
+        register("stage", "luckystats.stat.stage", data -> I18n.get("luckystats.hud.stage",
+                capitalize(data.getString(StatsCollector.D_STAGE))), null);
+        register("playtime", "luckystats.stat.playtime", data -> I18n.get("luckystats.hud.playtime",
+                formatPlaytime(data.getLong(PlayerStatsAccess.K_PLAYTIME_TICKS))), null);
+        register("invasions", "luckystats.stat.invasions", data -> I18n.get("luckystats.hud.invasions",
+                data.getInt(PlayerStatsAccess.K_INVASIONS)), null);
+        register("mob_kills", "luckystats.stat.mob_kills", data -> I18n.get("luckystats.hud.mob_kills",
+                data.getInt(StatsCollector.D_MOB_KILLS)), null);
+        register("total_broken", "luckystats.stat.total_broken", data -> I18n.get("luckystats.hud.total_broken",
+                sumChildInts(data.getCompound(PlayerStatsAccess.K_LUCKY_BLOCKS_BROKEN))), null);
+        register("avg_luck", "luckystats.stat.avg_luck", data -> {
             double pct = PlayerStatsAccess.recentLuckPercent(data);
-            return "Avg Luck %: " + (pct >= 0 ? String.format("%.1f%%", pct) : "-");
+            return I18n.get("luckystats.hud.avg_luck", pct >= 0 ? String.format("%.1f%%", pct) : "-");
         }, null);
-        register("avg_luck_all", "Average Luck % (all time)", data -> {
+        register("avg_luck_all", "luckystats.stat.avg_luck_all", data -> {
             double pct = PlayerStatsAccess.allTimeLuckPercent(data);
-            return "Avg Luck % (all): " + (pct >= 0 ? String.format("%.1f%%", pct) : "-");
+            return I18n.get("luckystats.hud.avg_luck_all", pct >= 0 ? String.format("%.1f%%", pct) : "-");
         }, null);
-        register("cursed", "Cursed drops", data -> "Cursed drops: " + data.getInt(PlayerStatsAccess.K_CURSED_BREAKS), null);
+        register("cursed", "luckystats.stat.cursed", data -> I18n.get("luckystats.hud.cursed",
+                data.getInt(PlayerStatsAccess.K_CURSED_BREAKS)), null);
         // Modpack "legendary drops" tally pushed by Lucky Tweaks (incrementCounter key "legendary").
         // The obsolete native "blessed" line (per-distribution jackpot count, K_BLESSED_BREAKS) was
         // removed from the HUD and the stats screen in 1.0.3; its counter is still incremented/persisted
         // but no longer displayed anywhere. Persisted "blessed" entries in a player's HUD layout become
         // orphaned (kept verbatim, never rendered) — see HudConfig.load.
-        register("legendary_drops", "Legendary drops", data -> "Legendary drops: " + data.getInt(PlayerStatsAccess.K_LEGENDARY), null);
+        register("legendary_drops", "luckystats.stat.legendary", data -> I18n.get("luckystats.hud.legendary",
+                data.getInt(PlayerStatsAccess.K_LEGENDARY)), null);
     }
 
     // ---- Formatting helpers (public: contributors' lambdas may reuse them) ----

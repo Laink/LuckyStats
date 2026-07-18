@@ -32,19 +32,10 @@ public enum Anchor {
         return (int) Math.round(yFrac * screenHeight) + offsetY;
     }
 
-    /** Display label like "Top-Left", "Mid-Center", etc. */
+    /** Display label like "Top-Left", "Mid-Center", etc. — localized (lang key per constant). */
     public String label() {
-        return switch (this) {
-            case TOP_LEFT -> "Top-Left";
-            case TOP_CENTER -> "Top-Center";
-            case TOP_RIGHT -> "Top-Right";
-            case MID_LEFT -> "Mid-Left";
-            case MID_CENTER -> "Mid-Center";
-            case MID_RIGHT -> "Mid-Right";
-            case BOT_LEFT -> "Bot-Left";
-            case BOT_CENTER -> "Bot-Center";
-            case BOT_RIGHT -> "Bot-Right";
-        };
+        return net.minecraft.client.resources.language.I18n.get(
+                "luckystats.anchor." + name().toLowerCase(java.util.Locale.ROOT));
     }
 
     public Anchor next() {
