@@ -54,7 +54,7 @@ public final class FuzeBlocklingMapper {
         OUTCOME_TIER.put(13, +2); // pulsion chestplate (suppressed pack-side; tier matters standalone)
         OUTCOME_TIER.put(14, -3); // Blindness 30s + 7 zombies
         OUTCOME_TIER.put(15, +2); // bazooka + 16 rockets
-        OUTCOME_TIER.put(16, +1); // galette des rois block
+        OUTCOME_TIER.put(16, +1); // king cake block ("galette des rois", a Fuze item)
         OUTCOME_TIER.put(17, +3); // nether portal gun
         OUTCOME_TIER.put(18, -1); // 50/50 fireball-from-sky vs chest satellite + telescope
         OUTCOME_TIER.put(19, +2); // Didier lucky block entity (another lucky block)
